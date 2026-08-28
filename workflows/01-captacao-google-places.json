@@ -1,0 +1,433 @@
+{
+  "name": "Captação - Google Places",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "maps-manual-trigger",
+      "name": "Maps - Iniciar Manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "triggerTimes",
+              "operator": "notEmpty"
+            }
+          ]
+        },
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyWeek",
+              "weekday": "monday",
+              "hour": 8,
+              "minute": 0
+            }
+          ]
+        }
+      },
+      "id": "maps-scheduled-trigger",
+      "name": "Maps - Agendamento Semanal",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        250,
+        450
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "termo_busca",
+              "value": "restaurantes em São Paulo",
+              "type": "string"
+            },
+            {
+              "name": "categoria",
+              "value": "restaurante",
+              "type": "string"
+            },
+            {
+              "name": "next_page_token",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "maps-set-search-term",
+      "name": "Maps - Definir Termo de Busca",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        450,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePlacesApi",
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.id,places.displayName,places.formattedAddress,places.internationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.businessStatus,places.primaryType"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "textQuery",
+              "value": "={{ $json.termo_busca }}"
+            },
+            {
+              "name": "languageCode",
+              "value": "pt-BR"
+            },
+            {
+              "name": "pageSize",
+              "value": "20"
+            },
+            {
+              "name": "pageToken",
+              "value": "={{ $json.next_page_token || '' }}"
+            }
+          ]
+        }
+      },
+      "id": "maps-search-api",
+      "name": "Maps - Buscar no Google Places",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        650,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "splitIn": "places"
+      },
+      "id": "maps-split-results",
+      "name": "Maps - Separar Cada Resultado",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 1,
+      "position": [
+        850,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "={{ $json.websiteUri }}",
+            "operator": {
+              "name": "filter.operator.notEmpty",
+              "type": "string",
+              "singleValue": true
+            }
+          }
+        }
+      },
+      "id": "maps-filter-website",
+      "name": "Maps - Filtrar - Tem Site?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [
+        1050,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "nome_negocio",
+              "value": "={{ $json.displayName.text }}",
+              "type": "string"
+            },
+            {
+              "name": "endereco",
+              "value": "={{ $json.formattedAddress }}",
+              "type": "string"
+            },
+            {
+              "name": "telefone",
+              "value": "={{ $json.internationalPhoneNumber }}",
+              "type": "string"
+            },
+            {
+              "name": "site",
+              "value": "={{ $json.websiteUri }}",
+              "type": "string"
+            },
+            {
+              "name": "nota",
+              "value": "={{ $json.rating }}",
+              "type": "number"
+            },
+            {
+              "name": "qtd_avaliacoes",
+              "value": "={{ $json.userRatingCount }}",
+              "type": "number"
+            },
+            {
+              "name": "categoria",
+              "value": "={{ $json.primaryType }}",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "value": "novo_prospect",
+              "type": "string"
+            },
+            {
+              "name": "origem",
+              "value": "google_maps",
+              "type": "string"
+            },
+            {
+              "name": "data_captura",
+              "value": "={{ new Date().toISOString() }}",
+              "type": "string"
+            },
+            {
+              "name": "google_place_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "maps-format-data",
+      "name": "Maps - Formatar Dados do Prospect",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        1250,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO prospects (nome_negocio, endereco, telefone, site, nota, qtd_avaliacoes, categoria, status, origem, data_captura, data_atualizacao, google_place_id) \nVALUES (@nome_negocio, @endereco, @telefone, @site, @nota, @qtd_avaliacoes, @categoria, @status, @origem, @data_captura, NOW(), @google_place_id)\nON CONFLICT (google_place_id) DO UPDATE SET \n  nome_negocio = @nome_negocio,\n  endereco = @endereco,\n  telefone = @telefone,\n  site = @site,\n  nota = @nota,\n  qtd_avaliacoes = @qtd_avaliacoes,\n  categoria = @categoria,\n  data_atualizacao = NOW()\nRETURNING id;",
+        "queryParams": "nome_negocio,endereco,telefone,site,nota,qtd_avaliacoes,categoria,status,origem,data_captura,google_place_id"
+      },
+      "id": "maps-save-postgres",
+      "name": "Maps - Salvar no CRM (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        1450,
+        350
+      ],
+      "credentials": {
+        "postgres": "=SUA_CREDENCIAL_POSTGRES"
+      }
+    },
+    {
+      "parameters": {
+        "amount": 2000,
+        "unit": "ms"
+      },
+      "id": "maps-wait-rate-limit",
+      "name": "Maps - Aguardar (respeitar rate limit)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "={{ $json.nextPageToken }}",
+            "operator": {
+              "name": "filter.operator.notEmpty",
+              "type": "string",
+              "singleValue": true
+            }
+          }
+        }
+      },
+      "id": "maps-check-pagination",
+      "name": "Maps - Tem Próxima Página?",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 1,
+      "position": [
+        1850,
+        350
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  termo_busca: $input.first().json.termo_busca,\n  categoria: $input.first().json.categoria,\n  next_page_token: $input.first().json.nextPageToken\n};"
+      },
+      "id": "maps-prepare-pagination",
+      "name": "Maps - Preparar Paginação",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        650,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "maps-manual-trigger": {
+      "main": [
+        [
+          {
+            "node": "maps-set-search-term",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-scheduled-trigger": {
+      "main": [
+        [
+          {
+            "node": "maps-set-search-term",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-set-search-term": {
+      "main": [
+        [
+          {
+            "node": "maps-search-api",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-search-api": {
+      "main": [
+        [
+          {
+            "node": "maps-split-results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-split-results": {
+      "main": [
+        [
+          {
+            "node": "maps-filter-website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-filter-website": {
+      "main": [
+        [
+          {
+            "node": "maps-format-data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-format-data": {
+      "main": [
+        [
+          {
+            "node": "maps-save-postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-save-postgres": {
+      "main": [
+        [
+          {
+            "node": "maps-wait-rate-limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-wait-rate-limit": {
+      "main": [
+        [
+          {
+            "node": "maps-check-pagination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-check-pagination": {
+      "main": [
+        [
+          {
+            "node": "maps-prepare-pagination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maps-prepare-pagination": {
+      "main": [
+        [
+          {
+            "node": "maps-search-api",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "callerPolicy": "owner"
+  },
+  "staticData": null,
+  "tags": [
+    "prospecção",
+    "google-places",
+    "captação"
+  ]
+}
